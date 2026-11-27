@@ -161,4 +161,29 @@ grant execute on function public.admin_reset_password(uuid, text) to authenticat
 revoke execute on function public.touch_doc(), public.log_doc() from authenticated, anon, public;
 
 -- Admin-only: delete a student together with all their invoices, payments, receipts and refunds (wrong/test entries).
--- See migration admin_purge_student in the live project for the full function body.
+create or replace function public.admin_purge_student(student_id text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  pay_ids text[]; rcpts text[]; n_inv int; n_pay int; n_ref int; sname text; adm text; total numeric;
+begin
+  if coalesce(public.my_role(),'') <> 'admin' then raise exception 'Only an Admin can delete a student completely'; end if;
+  select trim(coalesce(data->>'first','')||' '||coalesce(data->>'last','')), data->>'admNo' into sname, adm
+    from public.docs where col = 'students' and id = student_id;
+  if not found then raise exception 'Student not found'; end if;
+  select array_agg(id), array_agg(data->>'receiptNo'), coalesce(sum((data->>'amount')::numeric),0)
+    into pay_ids, rcpts, total from public.docs where col = 'payments' and data->>'studentId' = student_id;
+  delete from public.docs where col = 'receipts' and id = any(coalesce(rcpts,'{}'));
+  delete from public.docs where col = 'notify' and data->>'paymentId' = any(coalesce(pay_ids,'{}'));
+  delete from public.docs where col = 'payments' and data->>'studentId' = student_id; get diagnostics n_pay = row_count;
+  delete from public.docs where col = 'invoices' and data->>'studentId' = student_id; get diagnostics n_inv = row_count;
+  delete from public.docs where col = 'refunds' and data->>'studentId' = student_id; get diagnostics n_ref = row_count;
+  delete from public.docs where col = 'students' and id = student_id;
+  insert into public.docs(col, id, data)
+  values ('audit', replace(gen_random_uuid()::text,'-',''),
+          jsonb_build_object('at', to_char(now() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'user', auth.uid()::text, 'role','admin',
+            'action','student.purge', 'target', coalesce(adm,''),
+            'info', sname||' deleted with full history: '||n_inv||' invoices, '||n_pay||' payments (paise '||total||'), '||n_ref||' refunds. Copies kept in docs_history.'));
+  return jsonb_build_object('invoices', n_inv, 'payments', n_pay, 'refunds', n_ref);
+end $$;
+revoke execute on function public.admin_purge_student(text) from public, anon;
+grant execute on function public.admin_purge_student(text) to authenticated;
