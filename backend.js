@@ -97,6 +97,8 @@
 
   function loginScreen() {
     return new Promise((resolve) => {
+      const eye = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const pw = (name, ac) => '<span style="position:relative;display:block"><input name="' + name + '" type="password" autocomplete="' + ac + '" style="' + inp + ';padding-right:52px"><button type="button" data-eye aria-label="Show password" style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;background:none;color:#857C6E;cursor:pointer;display:grid;place-items:center">' + eye + '</button></span>';
       const inp = 'font-size:16px;padding:11px 12px;border-radius:14px;border:1px solid #EEDFC8;background:#FFFDF8;width:100%;box-sizing:border-box;font-family:inherit';
       const lab = 'display:grid;gap:5px;font-size:13px;font-weight:700;color:#3B4A52';
       const w = document.createElement('div');
@@ -111,10 +113,12 @@
         '<div data-up style="display:grid;gap:12px"><label style="' + lab + '">Full name<input name="n" autocomplete="name" style="' + inp + '"></label>' +
         '<label style="' + lab + '">Your work at the academy<select name="d" style="' + inp + '"><option value="">Choose…</option>' + DESIGNATIONS.map((x) => '<option>' + esc(x) + '</option>').join('') + '</select></label></div>' +
         '<label style="' + lab + '">Phone number<input name="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number" style="' + inp + '"></label>' +
-        '<label style="' + lab + '">Password<input name="p" type="password" autocomplete="current-password" style="' + inp + '"></label>' +
-        '<label data-up style="' + lab + '">Confirm password<input name="p2" type="password" autocomplete="new-password" style="' + inp + '"></label>' +
+        '<label style="' + lab + '">Password' + pw('p', 'current-password') + '</label>' +
+        '<label data-up style="' + lab + '">Confirm password' + pw('p2', 'new-password') + '</label>' +
         '<p data-up style="margin:0;font-size:12.5px;color:#857C6E">Make a new password only for this app, at least 8 characters. Do not use your Gmail or bank password.</p>' +
         '<button data-go style="min-height:46px;border:0;border-radius:999px;background:#1F5A68;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit">Sign in</button>' +
+        '<button type="button" data-in data-forgot style="background:none;border:0;color:#1F5A68;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;text-decoration:underline">Forgot password?</button>' +
+        '<div data-help style="display:none;background:#FFF7E8;border:1px solid #EEDCBD;border-radius:16px;padding:12px 14px;font-size:13.5px;color:#4A4033;line-height:1.5"><b>Forgot your password?</b><br>Ask the school Admin to set a new one for you: <b>User Management → Reset password</b>. Then sign in here with your phone number and the new password.<br><span style="color:#857C6E">If you are the only Admin, ask the person who set up the app to reset it.</span></div>' +
         '<p data-msg style="margin:0;font-size:13px;color:#B23A2B;text-align:center"></p></form></div>';
       document.body.append(w);
       const f = w.querySelector('form'), msg = w.querySelector('[data-msg]'), btn = w.querySelector('[data-go]');
@@ -122,11 +126,15 @@
       const setMode = (m) => {
         mode = m; msg.textContent = '';
         w.querySelectorAll('[data-up]').forEach((x) => { x.style.display = m === 'up' ? '' : 'none'; });
+        w.querySelectorAll('[data-in]').forEach((x) => { x.style.display = m === 'in' ? '' : 'none'; });
+        w.querySelector('[data-help]').style.display = 'none';
         w.querySelectorAll('[data-tab]').forEach((b) => { const on = b.dataset.tab === m; b.style.background = on ? '#143745' : '#fff'; b.style.color = on ? '#fff' : '#143745'; });
         btn.textContent = m === 'up' ? 'Create account' : 'Sign in';
         f.p.autocomplete = m === 'up' ? 'new-password' : 'current-password';
       };
       w.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setMode(b.dataset.tab); });
+      w.querySelectorAll('[data-eye]').forEach((b) => { b.onclick = () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.style.color = show ? '#1F5A68' : '#857C6E'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.innerHTML = show ? eye.replace('</svg>', '<path d="M3 3l18 18"/></svg>') : eye; }; });
+      w.querySelector('[data-forgot]').onclick = () => { const hp = w.querySelector('[data-help]'); hp.style.display = hp.style.display === 'none' ? 'block' : 'none'; };
       setMode('in');
       f.onsubmit = async (e) => {
         e.preventDefault(); msg.style.color = '#B23A2B'; msg.textContent = '';
@@ -166,6 +174,7 @@
       return { db: { doc, collection }, usr, me: { id: user.id, isOwner: false } };
     },
     async nextNumber(key, count = 1) { const { data, error } = await sb.rpc('next_number', { k: key, n: count }); fail(error); return Number(data); },
-    async signOut() { await sb.auth.signOut(); }
+    async signOut() { await sb.auth.signOut(); },
+    async resetPassword(target, password) { const { error } = await sb.rpc('admin_reset_password', { target, new_password: password }); fail(error); }
   };
 })();
