@@ -309,7 +309,7 @@ function drawNav(){const r=route();$('#nav').innerHTML=NAV0.filter(n=>!n[3]||(n[
   $('#logoMini').innerHTML='<img alt="Al Ehsan logo" src="'+esc(logo())+'">'}
 function drawWho(){let h='<label class="small muted" style="display:flex;gap:6px;align-items:center">Program<select id="progSel" style="width:auto;min-height:34px;padding:4px 8px">'+opts(PROGS().map(x=>[x,x]),UI.prog,'All programs')+'</select></label><span class="pill">'+(MODE==='live'?'● Saved to school database':MODE==='local'?'○ Local demo, not saved':'Connecting…')+'</span>';
   const sel=(id,v,first)=>'<label class="small muted" style="display:flex;gap:6px;align-items:center">'+first+'<select id="'+id+'" style="width:auto;min-height:34px;padding:4px 8px">'+opts(Object.entries(ROLE),v)+'</select></label>';
-  if(MODE!=='live')h+=sel('demoRole',UI.demoRole,'Try as');
+  if(MODE!=='live')h+=sel('demoRole',UI.demoRole,'Preview as');
   else if(ME.isOwner)h+=sel('previewRole',UI.preview||'admin','View as');
   else h+='<span class="pill">'+ROLE[role()]+'</span>';
   if(BE&&MODE==='live')h+='<button class="btn s" data-act="signOut">Sign out</button>';
@@ -746,12 +746,12 @@ document.addEventListener('pointerdown',e=>{if(rm.matches)return;for(const k of 
 (async()=>{try{if(typeof claude==='undefined')return;const dk=await claude.use('desktop');if(!dk||dk.fs||!dk.install)return;if(await dk.install.state()==='available'){const b=$('#installBtn');b.hidden=false;b.onclick=async()=>{try{await dk.install.request()}catch(e){toast('Install was not completed')}}}}catch(e){}})();
 
 /* ---------- boot ---------- */
-function startLocal(why){if(MODE!=='connecting')return;MODE='local';$('#banner').innerHTML='<div class="banner">'+esc(why)+' You can try every screen, but nothing is saved. Open this page from claude.ai while signed in to use the real school database.</div>';render()}
+function startLocal(why){if(MODE!=='connecting')return;MODE='local';$('#banner').innerHTML='<div class="banner">'+(why.startsWith('<b>')?why:esc(why)+' You can try every screen, but nothing is saved. Open this page from claude.ai while signed in to use the real school database.')+'</div>';render()}
 const timer=setTimeout(()=>startLocal('The school database did not answer.'),10000);
 (async()=>{let db=null;
   if(BE){clearTimeout(timer);try{const x=await BE.ready();DB=x.db;USR=x.usr;ME=x.me}catch(e){console.error(e);return startLocal('Could not connect to Supabase: '+e.message+'.')}}
   else{try{db=await claude.use('db')}catch(e){}
-  if(!db){clearTimeout(timer);return startLocal(typeof claude==='undefined'?'No database is configured yet (see config.js).':'The school database is not available in this view.')}
+  if(!db){clearTimeout(timer);return startLocal(typeof claude==='undefined'?'<b>Preview only.</b> This app is not connected to the school database yet, so there is no sign-in and nothing is saved. After the Supabase setup a login screen appears and only staff given a role can use it.':'The school database is not available in this view.')}
   DB=db;USR=await claude.use('user').catch(()=>null);if(USR){const m=await USR.me();ME={id:m.id,isOwner:m.isOwner,canWrite:await USR.can('data.write')}}}
   let first=0;const need=COLS.length+1;
   const done=()=>{if(++first===need){clearTimeout(timer);MODE='live';$('#banner').innerHTML='';render()}};
