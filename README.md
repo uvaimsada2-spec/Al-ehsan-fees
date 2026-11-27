@@ -11,7 +11,7 @@ A fee management app for Al Ehsan Pre-School and its online classes. It opens in
 ### 1. Create the database
 1. In Supabase click **New project**. Pick region **Mumbai (ap-south-1)**, set a strong database password, and save it.
 2. Open **SQL Editor → New query**, paste the whole of `supabase/schema.sql`, and click **Run**.
-3. Open **Authentication → Providers → Email** and keep it on. For staff-only use, turn **Confirm email** on.
+3. Open **Authentication → Sign In / Providers → Email**, keep Email on and turn **Confirm email OFF** (staff sign in with phone number + password; no emails are sent).
 
 ### 2. Connect the app
 1. In Supabase open **Project Settings → API**.
@@ -23,7 +23,7 @@ A fee management app for Al Ehsan Pre-School and its online classes. It opens in
 - **Vercel:** `vercel deploy` from this folder, or import it from GitHub.
 
 ### 4. First login = Admin
-Open the site, click **Create staff account** and sign up with the principal's email **first**. The first account becomes Admin automatically. After that:
+Open the site, tap **Create account** and register the principal **first** with name, work, phone number and a new password. The first account becomes Admin automatically. No email or confirmation is needed. After that:
 - Other staff create their own accounts on the same login screen. They see nothing until an Admin gives them a role in **User Management**.
 - Roles: **Admin** (maximum 2), **Cashier**, **Management viewer** (read only).
 - Once all staff accounts exist, you can turn off new sign-ups in Supabase: **Authentication → Sign In / Providers → Allow new users to sign up**.

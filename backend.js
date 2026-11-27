@@ -70,48 +70,88 @@
     return q;
   }
 
-  /* people: staff are found through their own `members` record (email) */
+  /* people: staff are found through their own `members` record (name, phone, designation) */
   async function memberRows(filter) {
     let qb = sb.from('docs').select('id,data').eq('col', 'members');
     if (filter) qb = filter(qb);
     const { data } = await qb.limit(50); return data || [];
   }
-  const prof = (id, email) => ({ id, name: email || '', email: email || null, avatarUrl: '', color: '#143745', isMe: !!user && id === user.id, guest: false, roles: null });
+  const label = (d) => d ? [d.name, d.designation, d.phone].filter(Boolean).join(' · ') : '';
+  const prof = (id, d) => ({ id, name: label(d), email: null, avatarUrl: '', color: '#143745', isMe: !!user && id === user.id, guest: false, roles: null });
+  const meta = () => (user && user.user_metadata) || {};
   const usr = {
-    async me() { return { id: user.id, name: user.email, email: user.email, isOwner: false, canEdit: false, avatarUrl: '', color: '#143745' }; },
+    async me() { return { id: user.id, name: meta().name || '', email: null, isOwner: false, canEdit: false, avatarUrl: '', color: '#143745' }; },
     async id() { return user.id; },
     async isOwner() { return false; },
     async canEdit() { return false; },
     async can() { return null; },
-    async profiles(ids) { ids = [].concat(ids); const rows = ids.length ? await memberRows((qb) => qb.in('id', ids)) : []; const out = {}; ids.forEach((i) => { const r = rows.find((x) => x.id === i); out[i] = prof(i, r && r.data.email); }); return out; },
-    async search(q) { const rows = await memberRows(q ? (qb) => qb.ilike('data->>email', '%' + q.replace(/[%_]/g, '') + '%') : null); return rows.map((r) => prof(r.id, r.data.email)); }
+    async profiles(ids) { ids = [].concat(ids); const rows = ids.length ? await memberRows((qb) => qb.in('id', ids)) : []; const out = {}; ids.forEach((i) => { const r = rows.find((x) => x.id === i); out[i] = prof(i, r && r.data); }); return out; },
+    async search(q) { const s = String(q || '').replace(/[^\p{L}\p{N} ]/gu, '').trim(); const rows = await memberRows(s ? (qb) => qb.or('data->>name.ilike.*' + s + '*,data->>phone.ilike.*' + s + '*') : null); return rows.filter((r) => r.data && r.data.name).map((r) => prof(r.id, r.data)); }
   };
+
+  /* staff sign in with phone number + their own password; no email, no confirmation */
+  const DESIGNATIONS = ['Principal', 'Trustee / Management', 'Office Admin', 'Accountant', 'Cashier / Fee Clerk', 'Teacher', 'Other'];
+  const normPhone = (v) => { let d = String(v || '').replace(/\D/g, ''); if (d.length === 10) d = '91' + d; return d; };
+  const phoneEmail = (d) => d + '@staff.alehsan.app';
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function loginScreen() {
     return new Promise((resolve) => {
+      const inp = 'font-size:16px;padding:11px 12px;border-radius:14px;border:1px solid #EEDFC8;background:#FFFDF8;width:100%;box-sizing:border-box;font-family:inherit';
+      const lab = 'display:grid;gap:5px;font-size:13px;font-weight:700;color:#3B4A52';
       const w = document.createElement('div');
-      w.style.cssText = 'position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:#143745';
-      w.innerHTML = '<form style="background:#FBF3DF;color:#242424;border-radius:22px;padding:28px;width:min(400px,100%);display:grid;gap:12px;font:15px/1.5 \'Plus Jakarta Sans\',system-ui,sans-serif">' +
-        '<img src="icons/icon-192.png" alt="Al Ehsan Academy" style="width:96px;height:96px;margin:0 auto;border-radius:18px">' +
-        '<h1 style="margin:0;text-align:center;font-size:22px;color:#143745">Al Ehsan Pre-School Fees</h1>' +
-        '<label style="display:grid;gap:4px;font-size:13px;font-weight:600">Email<input name="e" type="email" required autocomplete="username" style="font-size:16px;padding:10px;border-radius:10px;border:1px solid #E7DCCD"></label>' +
-        '<label style="display:grid;gap:4px;font-size:13px;font-weight:600">Password<input name="p" type="password" required minlength="8" autocomplete="current-password" style="font-size:16px;padding:10px;border-radius:10px;border:1px solid #E7DCCD"></label>' +
-        '<button style="min-height:44px;border:0;border-radius:11px;background:#143745;color:#fff;font-weight:700;font-size:15px;cursor:pointer">Sign in</button>' +
-        '<button type="button" data-up style="min-height:40px;border:1px solid #C0A583;border-radius:11px;background:transparent;color:#143745;font-weight:600;cursor:pointer">Create staff account</button>' +
-        '<p data-msg style="margin:0;font-size:13px;color:#B23A2B;text-align:center"></p></form>';
+      w.style.cssText = 'position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:#FFF9EE;overflow:auto;font-family:Nunito,system-ui,sans-serif';
+      w.innerHTML =
+        '<div style="width:min(420px,100%);background:#fff;border-radius:26px;overflow:hidden;box-shadow:0 20px 60px rgba(120,90,40,.15);border:1px solid #F1E6D4">' +
+        '<div style="background:#143745;padding:26px 24px 22px;text-align:center;color:#FBF3DF">' +
+        '<img src="icons/icon-192.png" alt="Al Ehsan Academy" style="width:92px;height:92px;border-radius:20px">' +
+        '<div style="font-weight:900;letter-spacing:.06em;margin-top:10px">AL EHSAN PRE-SCHOOL</div><div style="width:60px;height:3px;background:#C0A583;margin:8px auto 4px;border-radius:3px"></div><div style="font-size:13px;color:#E9D7B8">Fee Management</div></div>' +
+        '<div style="display:flex;gap:6px;padding:16px 22px 0"><button type="button" data-tab="in" style="flex:1;min-height:42px;border-radius:999px;border:1px solid #EEDDC3;font-weight:800;cursor:pointer;font-family:inherit">Sign in</button><button type="button" data-tab="up" style="flex:1;min-height:42px;border-radius:999px;border:1px solid #EEDDC3;font-weight:800;cursor:pointer;font-family:inherit">Create account</button></div>' +
+        '<form style="padding:16px 22px 22px;display:grid;gap:12px">' +
+        '<div data-up style="display:grid;gap:12px"><label style="' + lab + '">Full name<input name="n" autocomplete="name" style="' + inp + '"></label>' +
+        '<label style="' + lab + '">Your work at the academy<select name="d" style="' + inp + '"><option value="">Choose…</option>' + DESIGNATIONS.map((x) => '<option>' + esc(x) + '</option>').join('') + '</select></label></div>' +
+        '<label style="' + lab + '">Phone number<input name="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile number" style="' + inp + '"></label>' +
+        '<label style="' + lab + '">Password<input name="p" type="password" autocomplete="current-password" style="' + inp + '"></label>' +
+        '<label data-up style="' + lab + '">Confirm password<input name="p2" type="password" autocomplete="new-password" style="' + inp + '"></label>' +
+        '<p data-up style="margin:0;font-size:12.5px;color:#857C6E">Make a new password only for this app, at least 8 characters. Do not use your Gmail or bank password.</p>' +
+        '<button data-go style="min-height:46px;border:0;border-radius:999px;background:#1F5A68;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit">Sign in</button>' +
+        '<p data-msg style="margin:0;font-size:13px;color:#B23A2B;text-align:center"></p></form></div>';
       document.body.append(w);
-      const f = w.querySelector('form'), msg = w.querySelector('[data-msg]');
-      const go = async (signup) => {
-        msg.style.color = '#B23A2B'; msg.textContent = '';
-        const email = f.e.value.trim(), password = f.p.value;
-        if (!email || password.length < 8) { msg.textContent = 'Enter email and a password of at least 8 characters.'; return; }
-        const r = signup ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
-        if (r.error) { msg.textContent = r.error.message; return; }
-        if (!r.data.session) { msg.style.color = '#1F7A4D'; msg.textContent = 'Account created. Check your email to confirm, then sign in.'; return; }
-        w.remove(); resolve(r.data.session);
+      const f = w.querySelector('form'), msg = w.querySelector('[data-msg]'), btn = w.querySelector('[data-go]');
+      let mode = 'in';
+      const setMode = (m) => {
+        mode = m; msg.textContent = '';
+        w.querySelectorAll('[data-up]').forEach((x) => { x.style.display = m === 'up' ? '' : 'none'; });
+        w.querySelectorAll('[data-tab]').forEach((b) => { const on = b.dataset.tab === m; b.style.background = on ? '#143745' : '#fff'; b.style.color = on ? '#fff' : '#143745'; });
+        btn.textContent = m === 'up' ? 'Create account' : 'Sign in';
+        f.p.autocomplete = m === 'up' ? 'new-password' : 'current-password';
       };
-      f.onsubmit = (e) => { e.preventDefault(); go(false); };
-      w.querySelector('[data-up]').onclick = () => go(true);
+      w.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setMode(b.dataset.tab); });
+      setMode('in');
+      f.onsubmit = async (e) => {
+        e.preventDefault(); msg.style.color = '#B23A2B'; msg.textContent = '';
+        const ph = normPhone(f.ph.value), password = f.p.value;
+        if (ph.length < 11 || ph.length > 15) { msg.textContent = 'Enter a valid mobile number.'; return; }
+        if (password.length < 8) { msg.textContent = 'Password must be at least 8 characters.'; return; }
+        btn.disabled = true; btn.style.opacity = '.6';
+        try {
+          let r;
+          if (mode === 'up') {
+            const name = f.n.value.trim(), designation = f.d.value;
+            if (name.length < 2) { msg.textContent = 'Enter your full name.'; return; }
+            if (!designation) { msg.textContent = 'Choose your work at the academy.'; return; }
+            if (password !== f.p2.value) { msg.textContent = 'The two passwords do not match.'; return; }
+            r = await sb.auth.signUp({ email: phoneEmail(ph), password, options: { data: { name, designation, phone: '+' + ph } } });
+            if (r.error && /already registered|already exists/i.test(r.error.message)) { msg.textContent = 'This phone number already has an account. Please sign in.'; setMode('in'); return; }
+          } else {
+            r = await sb.auth.signInWithPassword({ email: phoneEmail(ph), password });
+            if (r.error && /invalid login/i.test(r.error.message)) { msg.textContent = 'Phone number or password is wrong.'; return; }
+          }
+          if (r.error) { msg.textContent = r.error.message; return; }
+          if (!r.data.session) { msg.textContent = 'Account created, but the database still asks for email confirmation. Ask the admin to turn off "Confirm email" in Supabase.'; return; }
+          w.remove(); resolve(r.data.session);
+        } finally { btn.disabled = false; btn.style.opacity = ''; }
+      };
     });
   }
 
@@ -120,7 +160,8 @@
       let { data: { session } } = await sb.auth.getSession();
       if (!session) session = await loginScreen();
       user = session.user;
-      await sb.from('docs').upsert({ col: 'members', id: user.id, data: { email: user.email, at: new Date().toISOString() } });
+      const m = meta();
+      await sb.from('docs').upsert({ col: 'members', id: user.id, data: { name: m.name || '', designation: m.designation || '', phone: m.phone || '', at: new Date().toISOString() } });
       await sb.rpc('claim_first_admin');
       return { db: { doc, collection }, usr, me: { id: user.id, isOwner: false } };
     },
