@@ -175,6 +175,7 @@
     },
     async nextNumber(key, count = 1) { const { data, error } = await sb.rpc('next_number', { k: key, n: count }); fail(error); return Number(data); },
     async signOut() { await sb.auth.signOut(); },
+    async purgeStudent(id) { const { error } = await sb.rpc('admin_purge_student', { student_id: id }); fail(error); },
     async resetPassword(target, password) { const { error } = await sb.rpc('admin_reset_password', { target, new_password: password }); fail(error); }
   };
 })();

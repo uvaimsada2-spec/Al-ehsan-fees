@@ -159,3 +159,6 @@ end $$;
 revoke execute on function public.admin_reset_password(uuid, text) from public, anon;
 grant execute on function public.admin_reset_password(uuid, text) to authenticated;
 revoke execute on function public.touch_doc(), public.log_doc() from authenticated, anon, public;
+
+-- Admin-only: delete a student together with all their invoices, payments, receipts and refunds (wrong/test entries).
+-- See migration admin_purge_student in the live project for the full function body.

@@ -82,7 +82,7 @@ tr:last-child td{border-bottom:0}
 .form .full{grid-column:1/-1}
 .check{display:flex!important;gap:8px;align-items:center;font-weight:500!important}
 .check input{width:20px;min-height:20px}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#143745;color:#fff;padding:11px 18px;border-radius:12px;z-index:60;font-size:14px;display:none;max-width:90vw}
+.toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:#143745;color:#fff;padding:11px 18px;border-radius:12px;z-index:60;font-size:14px;display:none;max-width:90vw}
 .note{background:var(--soft);border:1px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px;color:var(--muted)}
 .banner{background:#FFF4D6;color:#5C4300;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13.5px}
 .list-item{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
@@ -248,7 +248,7 @@ const curYear=()=>set().currentYearId||(vals(S.years).find(y=>y.status!=='archiv
 function role(){if(MODE!=='live')return UI.demoRole;if(ME.isOwner)return UI.preview||'admin';if(ME.canWrite===false)return 'viewer';return S.staff[ME.id]?.role||'viewer'}
 const canWrite=()=>role()!=='viewer';
 const ROLE={admin:'Admin',cashier:'Cashier',viewer:'Management viewer'};
-const WACT=new Set(['newStudent','editStudent','delStudent','newParent','editParent','editClass','editYear','setYear','archYear','editCat','editStruct','editExp','delExp','genInvoices','addCustom','rmCustom','confirmPay','pickStu','collectFor','cancelInv','reversePay','refund','impParse','impGo','addStaff','rmStaff','resetLogo','resetPw']);
+const WACT=new Set(['newStudent','editStudent','delStudent','newParent','editParent','editClass','editYear','setYear','archYear','editCat','editStruct','editExp','delExp','genInvoices','addCustom','rmCustom','confirmPay','pickStu','collectFor','cancelInv','reversePay','refund','impParse','impGo','addStaff','rmStaff','resetLogo','resetPw','purgeStudent']);
 function hideW(){if(canWrite())return;document.querySelectorAll('[data-act]').forEach(e=>{if(WACT.has(e.dataset.act))e.remove()})}
 const isAdmin=()=>role()==='admin';
 function canAddStudents(){return isAdmin()||(role()==='cashier'&&set().cashierAddStudents!==false)}
@@ -552,6 +552,7 @@ PAGES.audit={t:'Audit Logs',s:'Who did what, and when',admin:1,r(){return `<div 
  after(){$('#auQ').oninput=e=>{UI.aud.q=e.target.value;$('#auL').innerHTML=PAGES.audit.list()}}};
 
 /* ---------- forms ---------- */
+function hasHist(id){return vals(S.invoices).some(v=>v.studentId===id)||vals(S.payments).some(p=>p.studentId===id)||vals(S.refunds).some(r=>r.studentId===id)}
 function studentForm(id){const s=id?S.students[id]:{status:'Active',admDate:today(),classId:'',gender:''};
   openModal(id?'Edit student':'Add student',`<form data-form="student" data-id="${id||''}" class="form">
   <label>Admission number *<input name="admNo" required value="${esc(s.admNo)}"></label><label>Student ID<input value="${esc(s.sid||'Generated automatically')}" disabled></label>
@@ -562,7 +563,7 @@ function studentForm(id){const s=id?S.students[id]:{status:'Active',admDate:toda
   <label class="full">Parent *<select name="parentId" id="fPar">${opts([['__new','+ New parent'],...vals(S.parents).sort(by(p=>p.father||'')).map(p=>[p.id,p.father+' · '+p.phone])],s.parentId||'__new')}</select></label>
   <div class="full form" id="fNewP" style="padding:12px;border:1px dashed var(--line);border-radius:12px"><label>Father name *<input name="pf"></label><label>Mother name<input name="pmo"></label><label>Primary phone *<input name="pp" inputmode="tel"></label><label>WhatsApp number<input name="pw" inputmode="tel"></label></div>
   <label class="full">Address<input name="address" value="${esc(s.address)}"></label><label class="full">Photo (optional)<input type="file" name="photo" accept="image/*"></label>
-  <div class="full btns" style="justify-content:flex-end">${id&&isAdmin()?'<button type="button" class="btn d" data-act="delStudent" data-id="'+id+'">Delete</button>':''}<button class="btn p">Save student</button></div></form>`);
+  <div class="full btns" style="justify-content:flex-end">${id&&isAdmin()?(hasHist(id)?'<button type="button" class="btn d" data-act="purgeStudent" data-id="'+id+'">Delete with full history</button>':'<button type="button" class="btn d" data-act="delStudent" data-id="'+id+'">Delete</button>'):''}<button class="btn p">Save student</button></div></form>`);
   const sec=()=>{const c=S.classes[$('#fCls').value];$('#fSec').innerHTML=opts((c?.sections||[]).map(x=>[x,x]),s.section,'—')};sec();$('#fCls').onchange=sec;
   const np=()=>{$('#fNewP').style.display=$('#fPar').value==='__new'?'grid':'none'};np();$('#fPar').onchange=np}
 function parentForm(id){const p=id?S.parents[id]:{};openModal(id?'Edit parent':'Add parent',`<form data-form="parent" data-id="${id||''}" class="form">
@@ -583,6 +584,9 @@ function editSimple(kind,id){
 
 const EYE='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const FORMS={
+ async purge(f){const id=f.dataset.id,s=S.students[id];if(!s)return closeModal();if(fd(f).c.trim().toLowerCase()!==String(s.admNo).trim().toLowerCase())return toast('Admission number does not match.');
+  if(BE){await BE.purgeStudent(id)}else{const pay=vals(S.payments).filter(p=>p.studentId===id);for(const p of pay){if(p.receiptNo)await del('receipts',p.receiptNo);for(const n of vals(S.notify).filter(n=>n.paymentId===p.id))await del('notify',n.id);await del('payments',p.id)}for(const v of vals(S.invoices).filter(v=>v.studentId===id))await del('invoices',v.id);for(const x of vals(S.refunds).filter(x=>x.studentId===id))await del('refunds',x.id);await del('students',id);await audit('student.purge',s.admNo,stuName(s)+' deleted with full history: '+pay.length+' payments')}
+  closeModal();if(UI.col&&UI.col.sid===id)UI.col=null;toast(stuName(s)+' and all their history were deleted.')},
  async resetpw(f){const v=fd(f);if(v.p.length<8)return toast('Password must be at least 8 characters.');await BE.resetPassword(f.dataset.id,v.p);closeModal();toast('Password changed. Tell the staff member their new password.')},
  async student(f){const v=fd(f),id=f.dataset.id;const adm=v.admNo.trim();if(vals(S.students).some(s=>s.id!==id&&String(s.admNo).trim().toLowerCase()===adm.toLowerCase()))return toast('Admission number '+adm+' already exists.');
   let pid=v.parentId;if(pid==='__new'){if(!v.pf.trim()||!v.pp.trim())return toast('Enter father name and phone for the new parent.');const ex=vals(S.parents).find(p=>p.phone.replace(/\D/g,'')===v.pp.replace(/\D/g,''));if(ex){pid=ex.id}else{pid=uid();await put('parents',pid,{father:v.pf.trim(),mother:v.pmo.trim(),phone:v.pp.trim(),whatsapp:(v.pw||v.pp).trim(),alt:'',email:'',address:v.address||'',consent:false,at:new Date().toISOString()});audit('parent.create',pid,v.pf)}}
@@ -675,6 +679,12 @@ const ACT={
  menu(){$('#side').classList.toggle('open')},close:closeModal,
  
  newStudent(){if(!canAddStudents())return toast('Not permitted');studentForm()},editStudent:el=>studentForm(el.dataset.id),
+ purgeStudent(el){const id=el.dataset.id,s=S.students[id];const inv=vals(S.invoices).filter(v=>v.studentId===id),pay=vals(S.payments).filter(p=>p.studentId===id),ref=vals(S.refunds).filter(r=>r.studentId===id);
+  openModal('Delete '+stuName(s)+' completely',`<form data-form="purge" data-id="${esc(id)}" class="form"><div class="full banner" style="background:#FCE5DF;color:#8A2E1E;margin:0"><b>This cannot be undone.</b> The student and their whole fee history will be removed from every page, report and total.</div>
+  <div class="full sumbox"><div><span>Invoices</span><b>${inv.length}</b></div><div><span>Payments / receipts</span><b>${pay.length} · ${money(pay.filter(p=>p.status!=='reversed').reduce((x,p)=>x+p.amount,0))}</b></div><div><span>Refunds</span><b>${ref.length}</b></div></div>
+  <p class="full small muted" style="margin:0">Use this only for a wrong or test entry. For a student who left, set Status to Inactive instead: the money records stay correct. An entry is kept in the Audit Log${BE?' and a backup copy stays in the database history':''}.</p>
+  <label class="full"><span>Type the admission number <b>${esc(s.admNo)}</b> to confirm</span><input name="c" autocomplete="off" required></label>
+  <div class="full btns" style="justify-content:flex-end"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn d">Delete everything</button></div></form>`)},
  async delStudent(el){const id=el.dataset.id;if(vals(S.invoices).some(v=>v.studentId===id)||vals(S.payments).some(p=>p.studentId===id)){toast('This student has financial history. Set status to Inactive instead.');return}if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent='Tap again to delete';return}const s=S.students[id];await del('students',id);audit('student.delete',s.sid,stuName(s));closeModal()},
  profile(el){const id=el.dataset.id,s=S.students[id],a=D.stu[id]||{},p=S.parents[s.parentId]||{};const inv=vals(S.invoices).filter(v=>v.studentId===id).sort(by(v=>v.createdAt,-1));const pay=vals(S.payments).filter(x=>x.studentId===id).sort(by(x=>x.at,-1));
   openModal(stuName(s),`<div class="grid g3"><div class="card stat"><small>Total billed (net)</small><b>${money(a.net)}</b></div><div class="card stat"><small>Paid</small><b>${money(a.paid)}</b></div><div class="card stat"><small>Outstanding</small><b style="color:var(--red)">${money(a.bal)}</b></div></div>
