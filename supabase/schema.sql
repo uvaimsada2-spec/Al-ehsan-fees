@@ -141,3 +141,21 @@ create policy history_admin on public.docs_history for select to authenticated u
 do $$ begin
   alter publication supabase_realtime add table public.docs;
 exception when duplicate_object then null; end $$;
+
+-- Admin-only password reset (staff sign in with phone + password, no email)
+create extension if not exists pgcrypto with schema extensions;
+create or replace function public.admin_reset_password(target uuid, new_password text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if coalesce(public.my_role(),'') <> 'admin' then raise exception 'Only an Admin can reset passwords'; end if;
+  if length(coalesce(new_password,'')) < 8 then raise exception 'Password must be at least 8 characters'; end if;
+  update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')), updated_at = now() where id = target;
+  if not found then raise exception 'User not found'; end if;
+  insert into public.docs(col, id, data)
+  values ('audit', replace(gen_random_uuid()::text,'-',''),
+          jsonb_build_object('at', to_char(now() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'user', auth.uid()::text, 'role','admin',
+                             'action','password.reset', 'target', target::text, 'info','Password reset by Admin'));
+end $$;
+revoke execute on function public.admin_reset_password(uuid, text) from public, anon;
+grant execute on function public.admin_reset_password(uuid, text) to authenticated;
+revoke execute on function public.touch_doc(), public.log_doc() from authenticated, anon, public;
